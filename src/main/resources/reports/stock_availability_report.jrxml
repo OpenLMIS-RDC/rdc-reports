@@ -23,11 +23,6 @@
 	<import value="java.time.LocalDate"/>
 	<import value="java.time.format.DateTimeFormatter"/>
 	<style name="BaseStyle" isDefault="true" fontName="DejaVu Sans" fontSize="10"/>
-	<parameter name="startDate" class="java.lang.String" nestedType="java.lang.String">
-		<property name="displayName" value="Start Date"/>
-		<property name="required" value="true"/>
-		<parameterDescription><![CDATA[datepickers]]></parameterDescription>
-	</parameter>
 	<parameter name="endDate" class="java.lang.String" nestedType="java.lang.String">
 		<property name="displayName" value="End Date"/>
 		<property name="required" value="true"/>
@@ -204,111 +199,30 @@ stock_data AS (
     ) AS card_soh ON TRUE
     GROUP BY d.productid, d.facilityid, d.occurreddate
 ),
-stock_data_with_lag AS (
-    SELECT
-        productid,
-        facilityid,
-        occurreddate,
-        stockonhand,
-        LAG(stockonhand) OVER (
-            PARTITION BY productid, facilityid
-            ORDER BY occurreddate
-        ) AS prev_stockonhand,
-        LEAD(occurreddate) OVER (
-            PARTITION BY productid, facilityid
-            ORDER BY occurreddate
-        ) AS nextdate
-    FROM stock_data
-),
-last_before_period AS (
-    SELECT productid, facilityid, occurreddate AS last_date, stockonhand
-    FROM (
-        SELECT productid, facilityid, occurreddate, stockonhand,
-            ROW_NUMBER() OVER (PARTITION BY productid, facilityid ORDER BY occurreddate DESC) AS rn
+stockout_start AS (
+    -- The product is out of stock when its stock on hand as of endDate is 0. The stockout started
+    -- on the first change date after its last positive balance (or on its first change date if
+    -- it never had stock).
+    SELECT sd.productid, sd.facilityid, MIN(sd.occurreddate) AS stockout_start
+    FROM stock_data sd
+    LEFT JOIN (
+        SELECT productid, facilityid, MAX(occurreddate) AS last_positive_date
         FROM stock_data
-        WHERE occurreddate < $P{startDate}::date
-    ) ranked
-    WHERE rn = 1
-),
-first_in_period AS (
-    SELECT productid, facilityid, occurreddate AS first_date, stockonhand
-    FROM (
-        SELECT productid, facilityid, occurreddate, stockonhand,
-            ROW_NUMBER() OVER (PARTITION BY productid, facilityid ORDER BY occurreddate ASC) AS rn
-        FROM stock_data
-        WHERE occurreddate >= $P{startDate}::date
-    ) ranked
-    WHERE rn = 1
-),
-stockout_calc AS (
-    SELECT
-        pf.productid,
-        pf.facilityid,
-        lb.last_date AS last_before_date,
-        lb.stockonhand AS last_before_soh,
-        fp.first_date AS first_in_period_date,
-        fp.stockonhand AS first_in_period_soh
-    FROM products_allowed pf
-    LEFT JOIN last_before_period lb ON pf.productid = lb.productid AND pf.facilityid = lb.facilityid
-    LEFT JOIN first_in_period fp ON pf.productid = fp.productid AND pf.facilityid = fp.facilityid
-),
-stockout_case1 AS (
-    -- Case 1: Last record before period shows stock <= 0 -> count from period start
-    SELECT
-        productid,
-        facilityid,
-        CASE
-            WHEN first_in_period_date IS NOT NULL
-            THEN first_in_period_date - $P{startDate}::date
-            ELSE ($P{endDate}::date + 1) - $P{startDate}::date
-        END AS stockout_days
-    FROM stockout_calc
-    WHERE last_before_date IS NOT NULL
-        AND last_before_soh <= 0
-        AND (first_in_period_date IS NULL OR first_in_period_date > $P{startDate}::date)
-),
-stockout_case2 AS (
-    -- Case 2: Gap at start - only if there was NO prior stock data at all
-    -- If last stock before period existed and was > 0, assume stock continues (no stockout)
-    SELECT
-        productid,
-        facilityid,
-        first_in_period_date - $P{startDate}::date AS stockout_days
-    FROM stockout_calc
-    WHERE first_in_period_date IS NOT NULL
-        AND first_in_period_date > $P{startDate}::date
-        AND last_before_date IS NULL
-),
-stockout_case3 AS (
-    -- Case 3: Within-period stockouts (using LAG detection)
-    SELECT
-        productid,
-        facilityid,
-        SUM(
-            CASE WHEN (prev_stockonhand IS NULL OR prev_stockonhand > 0) AND stockonhand <= 0
-                THEN LEAST(COALESCE(nextdate, $P{endDate}::date + 1), $P{endDate}::date + 1) - GREATEST(occurreddate, $P{startDate}::date)
-                ELSE 0 END
-        ) AS stockout_days
-    FROM stock_data_with_lag
-    WHERE stockonhand <= 0
-        AND occurreddate >= $P{startDate}::date
-        AND occurreddate <= $P{endDate}::date
-    GROUP BY productid, facilityid
+        WHERE stockonhand > 0
+        GROUP BY productid, facilityid
+    ) lp ON lp.productid = sd.productid AND lp.facilityid = sd.facilityid
+    WHERE lp.last_positive_date IS NULL OR sd.occurreddate > lp.last_positive_date
+    GROUP BY sd.productid, sd.facilityid
 ),
 stockout_combined AS (
-    SELECT productid, facilityid, SUM(stockout_days) AS totalstockoutdays
-    FROM (
-        SELECT productid, facilityid, stockout_days FROM stockout_case1
-        UNION ALL
-        SELECT productid, facilityid, stockout_days FROM stockout_case2
-        UNION ALL
-        SELECT productid, facilityid, COALESCE(stockout_days, 0) FROM stockout_case3
-    ) combined
-    GROUP BY productid, facilityid
+    -- Days the stock has been at 0, counted back from endDate (the day it ran out included)
+    SELECT productid, facilityid, ($P{endDate}::date + 1) - stockout_start AS totalstockoutdays
+    FROM stockout_start
 ),
 amc_window AS (
     -- The last 3 finished calendar months up to endDate. The endDate's month is
-    -- included only when endDate is the last day of that month.
+    -- included only when endDate is the last day of that month. window_start is the
+    -- report's start date shown in the header.
     SELECT
         (date_trunc('month', $P{endDate}::date + 1) - INTERVAL '3 months')::date AS window_start,
         date_trunc('month', $P{endDate}::date + 1)::date AS window_end
@@ -512,7 +426,7 @@ ORDER BY facilities.name, products.code]]>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="412" y="64" width="208" height="12" uuid="0b3bd91e-37c5-4d59-a10f-a74fc2c1e37e"/>
-				<textFieldExpression><![CDATA[$P{startDate} == null ? null : DateTimeFormatter.ofPattern("dd-MM-yyyy").format(LocalDate.parse($P{startDate}))]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$P{endDate} == null ? null : DateTimeFormatter.ofPattern("dd-MM-yyyy").format(LocalDate.parse($P{endDate}).plusDays(1).withDayOfMonth(1).minusMonths(3))]]></textFieldExpression>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="1" y="52" width="208" height="12" uuid="fdd9cb6e-e338-4d21-a475-8116fe2f444b"/>
