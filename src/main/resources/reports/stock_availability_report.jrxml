@@ -83,7 +83,7 @@
 	<queryString>
 		<![CDATA[WITH
 RECURSIVE findChildZones AS (
-    SELECT * FROM referencedata.geographic_zones WHERE name = $P{geographicZone}::varchar
+    SELECT * FROM referencedata.geographic_zones WHERE id = $P{geographicZone}::uuid
     UNION ALL
     SELECT referencedata.geographic_zones.* FROM referencedata.geographic_zones
     JOIN findChildZones ON findChildZones.id = referencedata.geographic_zones.parentId
@@ -91,7 +91,7 @@ RECURSIVE findChildZones AS (
 findLevelZones AS (
     SELECT gz.id FROM referencedata.geographic_zones gz
     JOIN referencedata.geographic_levels gl ON gl.id = gz.levelid
-    WHERE gl.name = $P{geographicLevel}::varchar
+    WHERE gl.levelnumber = $P{geographicLevel}::integer
     UNION ALL
     SELECT c.id FROM referencedata.geographic_zones c
     JOIN findLevelZones p ON p.id = c.parentid
@@ -127,7 +127,7 @@ products_allowed AS (
         AND products.versionnumber = orderable_identifiers.orderableversionnumber
     WHERE
         (facilities.name = $P{facility}::varchar OR $P{facility}::varchar IS NULL)
-        AND (facilities_types.name = $P{facilityType}::varchar OR $P{facilityType}::varchar IS NULL)
+        AND (facilities_types.code = $P{facilityType}::varchar OR $P{facilityType}::varchar IS NULL)
         AND (zones.id IN (SELECT id FROM findChildZones) OR $P{geographicZone}::varchar IS NULL)
         AND (zones.id IN (SELECT id FROM findLevelZones)
              OR $P{geographicLevel}::varchar IS NULL)
@@ -319,7 +319,10 @@ SELECT
     CASE
         WHEN amc.amc > 0 THEN ROUND(COALESCE(soh.stockonhand, 0)::numeric / amc.amc, 2)
         ELSE 0
-    END AS monthOfStock
+    END AS monthOfStock,
+    (SELECT name FROM referencedata.geographic_zones WHERE id = $P{geographicZone}::uuid) AS geographicZoneName,
+    (SELECT name FROM referencedata.geographic_levels WHERE levelnumber = $P{geographicLevel}::integer) AS geographicLevelName,
+    (SELECT name FROM referencedata.facility_types WHERE code = $P{facilityType}::varchar) AS facilityTypeName
 FROM referencedata.orderables AS products
 JOIN products_allowed AS pa ON products.id = pa.productid
     AND products.versionnumber = pa.productversionnumber
@@ -350,6 +353,9 @@ ORDER BY facilities.name, products.code]]>
 	<field name="stockoutDays" class="java.lang.String"/>
 	<field name="stockOnHand" class="java.lang.String"/>
 	<field name="monthOfStock" class="java.lang.String"/>
+	<field name="geographicZoneName" class="java.lang.String"/>
+	<field name="geographicLevelName" class="java.lang.String"/>
+	<field name="facilityTypeName" class="java.lang.String"/>
 	<background>
 		<band splitType="Stretch"/>
 	</background>
@@ -395,7 +401,7 @@ ORDER BY facilities.name, products.code]]>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="1" y="64" width="208" height="12" uuid="8beeeb4d-05c7-425c-ba11-3f2e115c2e8c"/>
-				<textFieldExpression><![CDATA[$P{facility} != null ? $P{facility} : ($P{facilityType} != null ? $P{facilityType} : "All")]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$P{facility} != null ? $P{facility} : ($P{facilityType} != null ? $F{facilityTypeName} : "All")]]></textFieldExpression>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="210" y="104" width="202" height="12" uuid="f545290e-edbb-44e8-a714-d2c65c1554be"/>
@@ -459,7 +465,7 @@ ORDER BY facilities.name, products.code]]>
 			</textField>
 			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
 				<reportElement x="620" y="64" width="181" height="12" uuid="41eeffb7-b6cc-4bc8-a9a1-54545c5a91a1"/>
-				<textFieldExpression><![CDATA[$P{geographicZone} != null ? $P{geographicZone} : ($P{geographicLevel} != null ? $P{geographicLevel} : "All")]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$P{geographicZone} != null ? $F{geographicZoneName} : ($P{geographicLevel} != null ? $F{geographicLevelName} : "All")]]></textFieldExpression>
 			</textField>
 		</band>
 	</pageHeader>
