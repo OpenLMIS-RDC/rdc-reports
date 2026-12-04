@@ -170,18 +170,39 @@ soh_data AS (
         AND stock_cards.facilityid = pa.facilityid
     GROUP BY products.id, stock_cards.facilityid
 ),
-stock_data AS (
-    SELECT
+stock_change_dates AS (
+    -- Every date on which any stock card (lot) of the product changed at the facility
+    SELECT DISTINCT
         sc.orderableid AS productid,
         sc.facilityid AS facilityid,
-        csoh.occurreddate AS occurreddate,
-        MIN(csoh.stockonhand)::integer AS stockonhand
+        csoh.occurreddate AS occurreddate
     FROM stockmanagement.calculated_stocks_on_hand csoh
     INNER JOIN allowed_stock_cards sc ON csoh.stockcardid = sc.id
     JOIN products_allowed pa ON sc.orderableid = pa.productid
         AND sc.facilityid = pa.facilityid
     WHERE csoh.occurreddate <= $P{endDate}::date
-    GROUP BY sc.orderableid, sc.facilityid, csoh.occurreddate
+),
+stock_data AS (
+    -- Product stock on hand on each change date: the sum over all its stock cards of their latest
+    -- balance on or before that date, so an empty lot does not count as a stockout while other
+    -- lots still have stock
+    SELECT
+        d.productid,
+        d.facilityid,
+        d.occurreddate,
+        SUM(card_soh.stockonhand)::integer AS stockonhand
+    FROM stock_change_dates d
+    JOIN allowed_stock_cards sc ON sc.orderableid = d.productid
+        AND sc.facilityid = d.facilityid
+    JOIN LATERAL (
+        SELECT csoh.stockonhand
+        FROM stockmanagement.calculated_stocks_on_hand csoh
+        WHERE csoh.stockcardid = sc.id
+            AND csoh.occurreddate <= d.occurreddate
+        ORDER BY csoh.occurreddate DESC
+        LIMIT 1
+    ) AS card_soh ON TRUE
+    GROUP BY d.productid, d.facilityid, d.occurreddate
 ),
 stock_data_with_lag AS (
     SELECT
