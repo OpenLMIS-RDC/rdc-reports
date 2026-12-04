@@ -3,8 +3,8 @@
 
 Improvements:
 * [ODRC-167](https://openlmis.atlassian.net/browse/ODRC-167) Upgraded to core openlmis-report v1.6.0 (OpenLMIS 3.20)
-* [ODRC-154](https://openlmis.atlassian.net/browse/ODRC-154) Use the Geographic Level filter in the report SQLs and show the geographic and facility filters in the report header
-* [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148) Unified filters for the RDC Jasper reports and created them with fixed ids
+* [ODRC-154](https://openlmis.atlassian.net/browse/ODRC-154) Use the Geographic Level filter in the report SQLs and show the geographic and facility filters in the report header; Program and Facility filters are optional (All) in Rapport de sorties and Rapport de receptions
+* [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148) Unified filters for the RDC Jasper reports and created them with fixed ids; Stock disponible utilisable got the same filters and header as Rapport de sorties and Rapport de receptions
 * [ODRC-149](https://openlmis.atlassian.net/browse/ODRC-149) Change reports' date format to DD-MM-YYYY
 * [ODRC-130](https://openlmis.atlassian.net/browse/ODRC-130) Native report translations aligned with core openlmis-report: shared ReportTranslationBundleProvider with deployment overrides, labels and page footers moved to the report.pattern/report.controls conventions, and the translation bundle synced with the Transifex source; corrected the French requisition report wording after QA (report title "Réquisition pour", full supply section "Produits à approvisionner", pack size column "Quantité par conditionnement")
 
@@ -15,6 +15,8 @@ New functionality:
 Bug fixes:
 * [ODRC-173](https://openlmis.atlassian.net/browse/ODRC-173): Reports (Rapport de sorties, Rapport de receptions, Rapport suivi stocks, Stock disponible utilisable) show the product category on every row (product version join fix).
 * [ODRC-172](https://openlmis.atlassian.net/browse/ODRC-172): Fixed the Month of stock calculation in the Stock disponible utilisable report
+* [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148): Geographic Level, Geographic Zone and Facility Type filters returned no data and the header showed the zone id. The reports now filter by level number, zone id and facility type code (zone names are not unique) and show the names in the header.
+* [ODRC-169](https://openlmis.atlassian.net/browse/ODRC-169): Fixed report translations typed in the Transifex editor printing garbled. Transifex exports them as raw UTF-8, which Java 8 read as ISO-8859-1 (such as "LibÃ©rÃ©e" for "Libérée"). The shipped bundles and the deployment override directory are read as UTF-8, and a file that is not valid UTF-8 as ISO-8859-1.
 * [OLMIS-8405](https://openlmis.atlassian.net/browse/OLMIS-8405): A service whose health check fails stays registered in Consul. Consul no longer removes it after 10 minutes in the critical state.
 
 1.2.0 / 2026-06-09
