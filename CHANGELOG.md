@@ -13,6 +13,7 @@ New functionality:
 * [ODRC-158](https://openlmis.atlassian.net/browse/ODRC-158) RDC Proof of Delivery printout with the shipped quantity in packs and in doses, wider quantity columns and header cells that grow together; the service fills it when fulfillment sends its Proof of Delivery template to /api/reports/generate
 
 Bug fixes:
+* [ODRC-172](https://openlmis.atlassian.net/browse/ODRC-172): Stock disponible utilisable counted a stockout whenever one lot of the product was empty. Stockout days now use the product stock on hand summed over all its lots.
 * [ODRC-173](https://openlmis.atlassian.net/browse/ODRC-173): Reports (Rapport de sorties, Rapport de receptions, Rapport suivi stocks, Stock disponible utilisable) show the product category on every row (product version join fix).
 * [ODRC-172](https://openlmis.atlassian.net/browse/ODRC-172): Fixed the Month of stock calculation in the Stock disponible utilisable report
 * [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148): Geographic Level, Geographic Zone and Facility Type filters returned no data and the header showed the zone id. The reports now filter by level number, zone id and facility type code (zone names are not unique) and show the names in the header.
