@@ -23,6 +23,11 @@
 	<import value="java.time.LocalDate"/>
 	<import value="java.time.format.DateTimeFormatter"/>
 	<style name="BaseStyle" isDefault="true" fontName="DejaVu Sans" fontSize="10"/>
+	<parameter name="startDate" class="java.lang.String" nestedType="java.lang.String">
+		<property name="displayName" value="Start Date"/>
+		<property name="required" value="true"/>
+		<parameterDescription><![CDATA[datepickers]]></parameterDescription>
+	</parameter>
 	<parameter name="endDate" class="java.lang.String" nestedType="java.lang.String">
 		<property name="displayName" value="End Date"/>
 		<property name="required" value="true"/>
@@ -201,8 +206,7 @@ stock_data AS (
 ),
 amc_window AS (
     -- The last 3 finished calendar months up to endDate. The endDate's month is
-    -- included only when endDate is the last day of that month. window_start is the
-    -- report's start date shown in the header.
+    -- included only when endDate is the last day of that month. It does not depend on startDate.
     SELECT
         (date_trunc('month', $P{endDate}::date + 1) - INTERVAL '3 months')::date AS window_start,
         date_trunc('month', $P{endDate}::date + 1)::date AS window_end
@@ -222,15 +226,14 @@ stock_intervals AS (
     FROM stock_data
 ),
 stockout_combined AS (
-    -- Sum of the days the product stock was at 0 within the report window (window_start to
-    -- endDate). The day it ran out is counted, the day it was replenished is not.
+    -- Sum of the days the product stock was at 0 between startDate and endDate. The day it ran out
+    -- is counted, the day it was replenished is not.
     SELECT
         si.productid,
         si.facilityid,
-        SUM(GREATEST(LEAST(si.to_date, $P{endDate}::date + 1) - GREATEST(si.from_date, w.window_start), 0))
+        SUM(GREATEST(LEAST(si.to_date, $P{endDate}::date + 1) - GREATEST(si.from_date, $P{startDate}::date), 0))
             AS totalstockoutdays
     FROM stock_intervals si
-    CROSS JOIN amc_window w
     WHERE si.stockonhand <= 0
     GROUP BY si.productid, si.facilityid
 ),
@@ -433,7 +436,7 @@ ORDER BY facilities.name, products.code]]>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="412" y="64" width="208" height="12" uuid="0b3bd91e-37c5-4d59-a10f-a74fc2c1e37e"/>
-				<textFieldExpression><![CDATA[$P{endDate} == null ? null : DateTimeFormatter.ofPattern("dd-MM-yyyy").format(LocalDate.parse($P{endDate}).plusDays(1).withDayOfMonth(1).minusMonths(3))]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$P{startDate} == null ? null : DateTimeFormatter.ofPattern("dd-MM-yyyy").format(LocalDate.parse($P{startDate}))]]></textFieldExpression>
 			</textField>
 			<textField isStretchWithOverflow="true">
 				<reportElement x="1" y="52" width="208" height="12" uuid="fdd9cb6e-e338-4d21-a475-8116fe2f444b"/>

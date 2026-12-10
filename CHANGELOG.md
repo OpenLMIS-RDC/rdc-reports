@@ -2,7 +2,7 @@
 ==================
 
 Improvements:
-* [ODRC-172](https://openlmis.atlassian.net/browse/ODRC-172): Stock disponible utilisable has only the End Date filter; the start date in the header is the start of the 3-month AMC window. Stockout days are the sum of the days the stock was at 0 within that window
+* [ODRC-172](https://openlmis.atlassian.net/browse/ODRC-172): Stock disponible utilisable: stockout days are the sum of the days the stock was at 0 between the start and end date; AMC and months of stock use the 3 months before the end date
 * [ODRC-167](https://openlmis.atlassian.net/browse/ODRC-167) Upgraded to core openlmis-report v1.6.0 (OpenLMIS 3.20)
 * [ODRC-154](https://openlmis.atlassian.net/browse/ODRC-154) Use the Geographic Level filter in the report SQLs and show the geographic and facility filters in the report header; Program and Facility filters are optional (All) in Rapport de sorties and Rapport de receptions
 * [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148) Unified filters for the RDC Jasper reports and created them with fixed ids; Stock disponible utilisable got the same filters and header as Rapport de sorties and Rapport de receptions
