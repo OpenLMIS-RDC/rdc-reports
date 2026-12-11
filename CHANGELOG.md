@@ -1,4 +1,4 @@
-1.3.0-SNAPSHOT (WIP)
+1.3.0  / 2026-12-10
 ==================
 
 Improvements:
@@ -7,7 +7,7 @@ Improvements:
 * [ODRC-154](https://openlmis.atlassian.net/browse/ODRC-154) Use the Geographic Level filter in the report SQLs and show the geographic and facility filters in the report header; Program and Facility filters are optional (All) in Rapport de sorties and Rapport de receptions
 * [ODRC-148](https://openlmis.atlassian.net/browse/ODRC-148) Unified filters for the RDC Jasper reports and created them with fixed ids; Stock disponible utilisable got the same filters and header as Rapport de sorties and Rapport de receptions
 * [ODRC-149](https://openlmis.atlassian.net/browse/ODRC-149) Change reports' date format to DD-MM-YYYY
-* [ODRC-130](https://openlmis.atlassian.net/browse/ODRC-130) Native report translations aligned with core openlmis-report: shared ReportTranslationBundleProvider with deployment overrides, labels and page footers moved to the report.pattern/report.controls conventions, and the translation bundle synced with the Transifex source; corrected the French requisition report wording after QA (report title "Réquisition pour", full supply section "Produits à approvisionner", pack size column "Quantité par conditionnement")
+* [ODRC-130](https://openlmis.atlassian.net/browse/ODRC-130) Native report translations aligned with core openlmis-report: shared ReportTranslationBundleProvider with deployment overrides, labels and page footers moved to the report.pattern/report.controls conventions, and the translation bundle synced with the Transifex source.
 
 New functionality:
 * [MW-1449](https://openlmis.atlassian.net/browse/MW-1449): Ported the Superset guest token endpoint for embedded dashboards from core openlmis-report (SupersetService, guest-token endpoint gated by REPORTS_VIEW, embeddedUuid on dashboard reports).
