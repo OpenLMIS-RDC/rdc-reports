@@ -96,12 +96,64 @@ findLevelZones AS (
     SELECT c.id FROM referencedata.geographic_zones c
     JOIN findLevelZones p ON p.id = c.parentid
 ),
+dispensing_units AS (
+    -- Units are compared as reference data does: every attribute, ignoring case
+    SELECT dispensableid, STRING_AGG("key" || '=' || LOWER(value), ',' ORDER BY "key") AS unit
+    FROM referencedata.dispensable_attributes
+    GROUP BY dispensableid
+),
 latest_orderable_identifiers AS (
+    -- Products with a trade item, and generic products (commodity types), which can be stocked too
     SELECT DISTINCT ON (orderableid)
-        orderableid, value, orderableversionnumber
+        orderableid, "key", value, orderableversionnumber
     FROM referencedata.orderable_identifiers
-    WHERE "key" = 'tradeItem'
-    ORDER BY orderableid, orderableversionnumber DESC
+    WHERE "key" IN ('tradeItem', 'commodityType')
+    ORDER BY orderableid, orderableversionnumber DESC, "key" DESC
+),
+product_generics AS (
+    -- The generic products each trade item product belongs to
+    SELECT
+        brand.orderableid AS orderableid,
+        generic.orderableid AS genericid,
+        generic_product.fullproductname AS genericname,
+        brand_units.unit = generic_units.unit AS sameunit
+    FROM latest_orderable_identifiers AS brand
+    JOIN referencedata.trade_item_classifications AS classifications
+        ON classifications.tradeitemid::varchar = LOWER(brand.value)
+    JOIN referencedata.commodity_types AS commodity_types
+        ON commodity_types.classificationsystem = classifications.classificationsystem
+        AND commodity_types.classificationid = classifications.classificationid
+    JOIN latest_orderable_identifiers AS generic ON generic."key" = 'commodityType'
+        AND LOWER(generic.value) = commodity_types.id::varchar
+    JOIN referencedata.orderables AS generic_product ON generic_product.id = generic.orderableid
+        AND generic_product.versionnumber = generic.orderableversionnumber
+    JOIN referencedata.orderables AS brand_product ON brand_product.id = brand.orderableid
+        AND brand_product.versionnumber = brand.orderableversionnumber
+    LEFT JOIN dispensing_units AS brand_units
+        ON brand_units.dispensableid = brand_product.dispensableid
+    LEFT JOIN dispensing_units AS generic_units
+        ON generic_units.dispensableid = generic_product.dispensableid
+    WHERE brand."key" = 'tradeItem'
+),
+selected_products AS (
+    -- The product chosen in the filter and, when it is a generic product, all its trade items
+    SELECT identifiers.orderableid
+    FROM latest_orderable_identifiers AS identifiers
+    JOIN referencedata.orderables AS orderables ON orderables.id = identifiers.orderableid
+        AND orderables.versionnumber = identifiers.orderableversionnumber
+    WHERE orderables.fullproductname = $P{product}::varchar
+    UNION
+    SELECT orderableid FROM product_generics WHERE genericname = $P{product}::varchar
+),
+product_groups AS (
+    -- The generic product whose row a trade item product is counted in. Quantities in different
+    -- dispensing units cannot be added up, so a product with another unit keeps its own row. So does
+    -- a trade item product chosen in the filter.
+    SELECT DISTINCT ON (orderableid) orderableid, genericid
+    FROM product_generics
+    WHERE sameunit
+        AND (genericname = $P{product}::varchar OR $P{product}::varchar IS NULL)
+    ORDER BY orderableid, genericname, genericid
 ),
 user_rights AS (
     SELECT facilityid, programid, userid
@@ -109,10 +161,16 @@ user_rights AS (
     WHERE ra.rightname = 'STOCK_CARDS_VIEW' AND ra.userId = $P{userId}::uuid
 ),
 allowed_stock_cards AS (
-    -- Stock cards the user can view, restricted by the facility and program filters.
+    -- Stock cards the user can view, restricted by the facility, program and product filters.
     -- Every stock-based column (SOH, stockout days, AMC) is computed from these cards only.
-    SELECT sc.id, sc.orderableid, sc.facilityid, sc.programid
+    -- orderableid is the product the card is reported under: the generic product of a trade item.
+    SELECT
+        sc.id,
+        COALESCE(product_groups.genericid, sc.orderableid) AS orderableid,
+        sc.facilityid,
+        sc.programid
     FROM stockmanagement.stock_cards AS sc
+    LEFT JOIN product_groups ON product_groups.orderableid = sc.orderableid
     JOIN user_rights AS ur ON ur.facilityid = sc.facilityid
         AND ur.programid = sc.programid
     JOIN referencedata.facilities AS facilities ON facilities.id = sc.facilityid
@@ -126,6 +184,8 @@ allowed_stock_cards AS (
         AND (zones.id IN (SELECT id FROM findLevelZones)
              OR $P{geographicLevel}::varchar IS NULL)
         AND (programs.name = $P{program}::varchar OR $P{program}::varchar IS NULL)
+        AND (sc.orderableid IN (SELECT orderableid FROM selected_products)
+             OR $P{product}::varchar IS NULL)
 ),
 products_allowed AS (
     SELECT
@@ -139,11 +199,8 @@ products_allowed AS (
         products.id = orderable_identifiers.orderableid
         AND products.versionnumber = orderable_identifiers.orderableversionnumber
     WHERE
-        (products.fullproductname = $P{product}::varchar OR $P{product}::varchar IS NULL)
-        AND (
-            ($P{endDate}::date IS NOT NULL AND scli.occurreddate <= $P{endDate}::date)
-            OR $P{endDate}::date IS NULL
-        )
+        ($P{endDate}::date IS NOT NULL AND scli.occurreddate <= $P{endDate}::date)
+        OR $P{endDate}::date IS NULL
     GROUP BY products.id, sc.facilityid
 ),
 soh_data AS (

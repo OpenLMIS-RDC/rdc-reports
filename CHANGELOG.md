@@ -1,6 +1,9 @@
 1.3.1-SNAPSHOT (WIP)
 ==================
 
+Improvements:
+* [ODRC-199](https://openlmis.atlassian.net/browse/ODRC-199): Stock disponible utilisable shows one row per generic product (commodity type), calculated over all its trade items with the same dispensing unit. In all four stock reports the Product filter accepts a generic product (all its trade items) or a single trade item.
+
 1.3.0  / 2026-12-10
 ==================
 
