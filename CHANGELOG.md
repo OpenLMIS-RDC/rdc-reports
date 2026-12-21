@@ -1,4 +1,4 @@
-1.3.1-SNAPSHOT (WIP)
+1.3.1 / 2026-12-21
 ==================
 
 New functionality:
